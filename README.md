@@ -17,6 +17,7 @@ shows up in the sidebar.
 | **Games Hub** | Tetris, Snake, Breakout, Space Invaders, Pong, Bomberman, Icy Tower, Asteroids, Asteroid Bomber — with per-game high scores |
 | **Serial Terminal** | UART console with ANSI colour, hex view, live plotting and session capture |
 | **ESP Flasher** | Flash ESP32 / ESP32-S3 firmware via esptool, with progress and auto-open console |
+| **USB → WSL** | Share USB devices with WSL 2 / Docker via usbipd-win: one-click attach, auto re-attach after resets, WSL setup checklist with one-click fix, reads your project's compose/devcontainer and adds USB access, JTAG/OpenOCD + VS Code F5 debugging |
 | **Settings** | Aggregated per-sub-app settings, themes, tray behaviour |
 
 Under the hood: extensible sub-app registry, typed message bus, command palette,

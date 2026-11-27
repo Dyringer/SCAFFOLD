@@ -712,7 +712,11 @@ class TerminalSession(QWidget):
         self._pending.clear()
 
     def _text_html(self, direction: str, data: bytes) -> str:
-        text = decode_serial(data)
+        # Drop CRs: '\n' alone breaks the line, and with whitespace preserved
+        # (see _append_html) Qt would render each '\r' as an extra line break,
+        # doubling the spacing of CRLF output. Stripping every CR (not just
+        # before '\n') also covers a CRLF split across two reads.
+        text = decode_serial(data).replace("\r", "")
         if direction == "tx":
             # Sent text is shown verbatim in a distinct color (no ANSI parse).
             body = _esc_html(text).replace("\n", "<br>")
@@ -775,7 +779,10 @@ class TerminalSession(QWidget):
         at_bottom = bar.value() >= bar.maximum() - 4
         cursor = self._console.textCursor()
         cursor.movePosition(QTextCursor.End)
-        cursor.insertHtml(html)
+        # insertHtml parses like a browser: runs of spaces/tabs collapse to a
+        # single space, mangling column-aligned device output (tables, hexdumps).
+        # pre-wrap keeps every space/tab verbatim (inherited by nested spans).
+        cursor.insertHtml(f'<span style="white-space:pre-wrap">{html}</span>')
         if at_bottom:
             bar.setValue(bar.maximum())
 

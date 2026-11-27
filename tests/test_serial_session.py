@@ -71,6 +71,18 @@ def test_clear_console_drops_queued_flush(session, qtbot) -> None:
     assert session._console.toPlainText() == ""
 
 
+def test_whitespace_is_preserved(session, qtbot) -> None:
+    # Column-aligned device output (e.g. a settings table) must keep every
+    # space/tab — HTML insertion would otherwise collapse runs to one space.
+    # The run of spaces is split across two reads to cover chunk boundaries.
+    session._on_data_received(b"Name        ")
+    session._on_data_received(b"    Type\tPS Value\r\n")
+    session._on_data_received(b"\x1b[32m  ok  \x1b[0m  end\n")
+    qtbot.wait(_FLUSH_INTERVAL * 3)
+    text = session._console.toPlainText()
+    assert "Name" + " " * 12 + "Type\tPS Value\n  ok    end\n" in text
+
+
 def test_paused_does_not_queue_flush(session) -> None:
     session._on_pause_toggled(True)
     session._on_data_received(b"while paused")

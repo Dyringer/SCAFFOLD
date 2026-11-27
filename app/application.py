@@ -53,6 +53,7 @@ def _register_subapps() -> None:
     from app.subapps.secret.core import SecretSubApp
     from app.subapps.serial_terminal.core import SerialTerminalSubApp
     from app.subapps.settings.core import SettingsSubApp
+    from app.subapps.usbipd.core import UsbipdSubApp
 
     # Import game packages — each __init__.py registers games/composites
     import app.subapps.games_hub.games.tetris.game         # noqa: F401
@@ -72,6 +73,7 @@ def _register_subapps() -> None:
     registry.register(SerialTerminalSubApp())
     registry.register(EspFlasherSubApp())
     registry.register(EspOtaSubApp())
+    registry.register(UsbipdSubApp())
     registry.register(SettingsSubApp())
 
     registry.register(CounterSubApp())
