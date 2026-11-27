@@ -7,6 +7,7 @@ import pytest
 
 from app.subapps.espflasher.device import ChipInfo, parse_chip_info
 from app.subapps.espflasher.esptool_runner import (
+    CHIPS,
     EsptoolRunner,
     build_efuse_args,
     build_erase_args,
@@ -15,7 +16,13 @@ from app.subapps.espflasher.esptool_runner import (
     build_write_args,
     find_espefuse,
 )
-from app.subapps.espflasher.firmware import APP_OFFSET, guess_offset, parse_offset
+from app.subapps.espflasher.firmware import (
+    APP_OFFSET,
+    bootloader_offset,
+    guess_offset,
+    is_bootloader_image,
+    parse_offset,
+)
 from app.subapps.espflasher.progress import FlashEvent, Stage, parse_line
 
 # ---------------------------------------------------------------------------
@@ -49,6 +56,38 @@ from app.subapps.espflasher.progress import FlashEvent, Stage, parse_line
         ("esptool.py v4.7.0", None),
         ("Compressed 1048576 bytes to 612345...", None),
         ("   ", None),
+        # esptool v5 forms
+        ("esptool v5.7.0", None),
+        ("Connected to ESP32-P4 on COM5:", None),
+        (
+            "Chip type:          ESP32-P4 (revision v1.0)",
+            FlashEvent(Stage.CHIP, detail="ESP32-P4 (revision v1.0)"),
+        ),
+        ("Erasing flash memory (this may take a while)...", FlashEvent(Stage.ERASING)),
+        (
+            "Writing at 0x00012000 [━━━━━━━━━━━━━━━               ]  50.0% "
+            "64.0kB/128.0kB [00:01] ",
+            FlashEvent(Stage.WRITING, percent=50),
+        ),
+        (
+            "Writing at 0x0002fff0 [=============================>]  99.9% 1.99MB/2.00MB [00:09]",
+            FlashEvent(Stage.WRITING, percent=99),
+        ),
+        (
+            "Writing at 0x00030000 [==============================] 100.0% 2.00MB/2.00MB [00:09]",
+            FlashEvent(Stage.WRITING, percent=100),
+        ),
+        (
+            "Wrote 131072 bytes (61234 compressed) at 0x00010000 in 1.9 seconds (550.1 kbit/s).",
+            FlashEvent(Stage.WROTE, percent=100),
+        ),
+        (
+            "ERROR: A fatal error occurred: "
+            "Failed to connect to ESP32-P4: No serial data received.",
+            FlashEvent(Stage.ERROR,
+                       detail="Failed to connect to ESP32-P4: No serial data received."),
+        ),
+        ("Hard resetting with a watchdog...", FlashEvent(Stage.RESETTING)),
     ],
 )
 def test_parse_line(line, expected):
@@ -90,6 +129,52 @@ def test_guess_offset_unknown(tmp_path):
     assert guess_offset(tmp_path / "missing.bin") is None
 
 
+def test_guess_offset_bootloader_follows_chip(tmp_path):
+    boot = tmp_path / "bootloader.bin"
+    boot.write_bytes(b"\xe9" + b"\x00" * 0x5000)
+    assert is_bootloader_image(boot)
+    assert guess_offset(boot, bootloader_at=bootloader_offset("esp32p4")) == 0x2000
+    assert guess_offset(boot, bootloader_at=bootloader_offset("esp32")) == 0x1000
+    assert guess_offset(boot, bootloader_at=bootloader_offset("esp32s3")) == 0x0
+    assert bootloader_offset("esp32c5") == 0x2000
+    assert bootloader_offset("auto") is None
+    # Apps and merged images ignore the bootloader address.
+    app = tmp_path / "app.bin"
+    app.write_bytes(b"\xe9" + b"\x00" * 0x20000)
+    assert not is_bootloader_image(app)
+    assert guess_offset(app, bootloader_at=0x2000) == APP_OFFSET
+
+
+def test_panel_chip_change_moves_bootloader_row(qtbot, tmp_path, monkeypatch):
+    from app.subapps.espflasher import ui as ui_mod
+    from app.subapps.espflasher.ui import EspFlasherPanel
+
+    store: dict = {"espflasher.chip": "esp32s3"}
+    monkeypatch.setattr(ui_mod.settings_store, "get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(ui_mod.settings_store, "set", store.__setitem__)
+    boot = tmp_path / "bootloader.bin"
+    boot.write_bytes(b"\xe9" + b"\x00" * 0x5000)
+    merged = tmp_path / "merged.bin"
+    data = bytearray(b"\xff" * 0x20000)
+    data[0], data[0x8000:0x8002] = 0xE9, b"\xaa\x50"
+    merged.write_bytes(bytes(data))
+
+    panel = EspFlasherPanel()
+    qtbot.addWidget(panel)
+    assert [r.offset() for r in panel._rows] == [0x0, 0x10000]
+    panel._chip_combo.setCurrentIndex(panel._chip_combo.findData("esp32p4"))
+    assert [r.offset() for r in panel._rows] == [0x2000, 0x10000]   # empty bootloader row
+    panel._rows[0].set_path(str(boot))
+    assert panel._rows[0].offset() == 0x2000
+    panel._chip_combo.setCurrentIndex(panel._chip_combo.findData("esp32"))
+    assert panel._rows[0].offset() == 0x1000
+    # A merged image stays at 0x0 whatever the chip.
+    panel._rows[0].set_path(str(merged))
+    assert panel._rows[0].offset() == 0x0
+    panel._chip_combo.setCurrentIndex(panel._chip_combo.findData("esp32p4"))
+    assert panel._rows[0].offset() == 0x0
+
+
 @pytest.mark.parametrize(
     "text, expected",
     [
@@ -116,9 +201,9 @@ def test_build_write_args_matches_bootloader_plus_app_script():
     )
     assert args == [
         "--chip", "esp32s3", "--port", "COM5", "--baud", "921600",
-        "--before", "default_reset", "--after", "hard_reset",
-        "write_flash", "--flash_mode", "dio", "--flash_freq", "40m",
-        "--flash_size", "detect",
+        "--before", "default-reset", "--after", "hard-reset",
+        "write-flash", "--flash-mode", "dio", "--flash-freq", "40m",
+        "--flash-size", "detect",
         "0x0", "EVLY_bootloader.bin", "0x10000", "BSC_ESP32S3_Zephyr_signed.bin",
     ]
 
@@ -128,8 +213,12 @@ def test_build_write_args_keep_and_erase():
         port="COM7", images=[(0x10000, "app.bin")], chip="auto", baud=460800,
         erase_all=True,
     )
-    assert args[-4:] == ["write_flash", "--erase-all", "0x10000", "app.bin"]
-    assert "--flash_mode" not in args   # "keep" is esptool's default -> omitted
+    assert args[-4:] == ["write-flash", "--erase-all", "0x10000", "app.bin"]
+    assert "--flash-mode" not in args   # "keep" is esptool's default -> omitted
+
+
+def test_esp32p4_selectable():
+    assert "esp32p4" in [value for value, _ in CHIPS]
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +270,32 @@ def test_runner_failure_reports_fatal_error(qtbot, tmp_path):
     """)
     assert ok is False
     assert summary == "Failed to connect to ESP32-S3: No serial data received."
+
+
+def test_runner_usb_otg_port_vanishing_after_reset_is_success(qtbot, tmp_path):
+    """ESP32-P4 on USB-OTG: the watchdog reset drops the port and esptool exits 2."""
+    (ok, summary), events, _out = _run(qtbot, tmp_path, """
+        import sys
+        print("Chip type:          ESP32-P4 (revision v3.2)")
+        print("Detected flash size: 32MB")
+        print("Hard resetting with a watchdog...")
+        print()
+        print("ERROR: A serial exception error occurred: Cannot configure port, something "
+              "went wrong. Original message: OSError(22, 'A device which does not exist "
+              "was specified.', None, 433)")
+        sys.exit(2)
+    """)
+    assert (ok, summary) == (True, "Flashed successfully")
+    assert not any(e.stage is Stage.ERROR for e in events)
+
+
+def test_runner_serial_error_before_reset_fails(qtbot, tmp_path):
+    (ok, summary), _events, _out = _run(qtbot, tmp_path, """
+        import sys
+        print("ERROR: A serial exception error occurred: Write timeout")
+        sys.exit(2)
+    """)
+    assert (ok, summary) == (False, "Write timeout")
 
 
 def test_runner_failed_to_start(qtbot, tmp_path):
@@ -292,6 +407,49 @@ def test_parse_chip_info_variants():
     assert parse_chip_info("") == ChipInfo()
 
 
+FLASH_ID_OUTPUT_V5 = """\
+esptool v5.7.0
+Connected to ESP32-P4 on COM5:
+Chip type:          ESP32-P4 (revision v1.0)
+Features:           Dual Core + LP Core, 400MHz
+Crystal frequency:  40MHz
+USB mode:           USB-Serial/JTAG
+MAC:                60:55:f9:aa:bb:cc
+
+Stub flasher running.
+
+Flash Memory Information:
+=========================
+Manufacturer: c8
+Device: 4018
+Detected flash size: 16MB
+Flash type set in eFuse: quad (4 data lines)
+
+Hard resetting via RTS pin...
+"""
+
+
+def test_parse_chip_info_esptool_v5_output():
+    info = parse_chip_info(FLASH_ID_OUTPUT_V5)
+    assert info.chip == "ESP32-P4"
+    assert info.revision == "v1.0"
+    assert info.features == "Dual Core + LP Core, 400MHz"
+    assert info.crystal == "40 MHz"
+    assert info.mac == "60:55:f9:aa:bb:cc"
+    assert info.flash_id == "GigaDevice  (c8/4018)"
+    assert info.flash_size_bytes == 16 * 1024 * 1024
+    eui64 = parse_chip_info("MAC:                60:55:f9:ff:fe:aa:bb:cc\n"
+                            "BASE MAC:           60:55:f9:aa:bb:cc\n")
+    assert eui64.mac == "60:55:f9:ff:fe:aa:bb:cc"
+
+
+def test_read_flash_progress_lines_v5():
+    line = "Reading from 0x00040000 [━━━━━━━━                      ]  25.0% 256.0kB/1.00MB [00:03] "
+    assert parse_line(line) == FlashEvent(Stage.READING, percent=25)
+    done = "Read 1048576 bytes from 0x00000000 in 12.1 seconds (693.2 kbit/s) to 'b.bin'."
+    assert parse_line(done) == FlashEvent(Stage.READ, percent=100)
+
+
 def test_read_flash_progress_lines():
     assert parse_line("0 (0 %)") == FlashEvent(Stage.READING, percent=0)
     assert parse_line("4194304 (25 %)") == FlashEvent(Stage.READING, percent=25)
@@ -305,13 +463,13 @@ def test_read_flash_progress_lines():
 def test_device_arg_builders():
     base = ["--chip", "esp32s3", "--port", "COM5"]
     assert build_info_args(port="COM5", chip="esp32s3", baud=460800) == [
-        *base, "--baud", "460800", "--before", "default_reset", "--after", "hard_reset",
-        "flash_id"]
-    assert build_erase_args(port="COM5", chip="esp32s3", baud=460800)[-1] == "erase_flash"
+        *base, "--baud", "460800", "--before", "default-reset", "--after", "hard-reset",
+        "flash-id"]
+    assert build_erase_args(port="COM5", chip="esp32s3", baud=460800)[-1] == "erase-flash"
     assert build_read_args(port="COM5", size=0x1000000, path="b.bin", chip="esp32s3",
-                           baud=921600)[-4:] == ["read_flash", "0x0", "0x1000000", "b.bin"]
+                           baud=921600)[-4:] == ["read-flash", "0x0", "0x1000000", "b.bin"]
     efuse = build_efuse_args(port="COM5", chip="esp32s3")
-    assert efuse == [*base, "--before", "default_reset", "--after", "hard_reset", "summary"]
+    assert efuse == [*base, "--before", "default-reset", "--after", "hard-reset", "summary"]
     assert "--baud" not in efuse
 
 
@@ -346,6 +504,24 @@ def test_runner_non_write_command_and_read_progress(qtbot, tmp_path):
     out = "".join(chunks)
     assert out.startswith("$ fake ")
     assert "\x08" not in out and "(25 %)" not in out   # counter noise kept out of the log
+    assert "Read 4096 bytes" in out
+
+
+def test_runner_esptool_v5_read_progress(qtbot, tmp_path):
+    """v5 prints one bar line per block; they drive progress but stay out of the log."""
+    (ok, _summary), events, out = _run(qtbot, tmp_path, r"""
+        import sys
+        sys.stdout.reconfigure(encoding="utf-8")
+        print("Chip type:          ESP32-P4 (revision v1.0)")
+        for pct in (25.0, 50.0, 100.0):
+            print("Reading from 0x%08x [━━━     ] %5.1f%% 1.0kB/4.0kB [00:00] "
+                  % (int(pct * 40.96), pct), flush=True)
+        print("Read 4096 bytes from 0x00000000 in 0.1 seconds (327.7 kbit/s) to 'b.bin'.")
+    """)
+    assert ok is True
+    assert [e.percent for e in events if e.stage is Stage.READING] == [25, 50, 100]
+    assert any(e.stage is Stage.CHIP and e.detail == "ESP32-P4 (revision v1.0)" for e in events)
+    assert "Reading from" not in out
     assert "Read 4096 bytes" in out
 
 

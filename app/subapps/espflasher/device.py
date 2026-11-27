@@ -1,15 +1,18 @@
-"""Parse `esptool flash_id` output into a `ChipInfo`.
+"""Parse `esptool flash-id` output into a `ChipInfo`.
 
-Formats are taken from esptool 4.7 (`__init__.py` main(), `cmds.py`
-`flash_id`/`read_mac`), e.g.
+Formats are taken from esptool 5.7 (`__init__.py` prepare_esp_object(),
+`cmds.py` `flash_id`/`read_mac`), which pads the labels to a column, e.g.
 
-    Chip is ESP32-S3 (QFN56) (revision v0.2)
-    Features: WiFi, BLE, Embedded PSRAM 8MB (AP_3v3)
-    Crystal is 40MHz
-    MAC: 34:85:18:aa:bb:cc
+    Chip type:          ESP32-P4 (revision v1.0)
+    Features:           Dual Core + LP Core, 400MHz
+    Crystal frequency:  40MHz
+    USB mode:           USB-Serial/JTAG
+    MAC:                60:55:f9:aa:bb:cc
     Manufacturer: c8
     Device: 4018
     Detected flash size: 16MB
+
+esptool 4.x wrote "Chip is …", "Features: …", "Crystal is 40MHz"; both parse.
 
 Pure functions, so they're unit-tested without a device.
 """
@@ -18,10 +21,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-_CHIP = re.compile(r"^Chip is (?P<chip>.+?)(?: \(revision (?P<rev>v?[\d.]+)\))?$", re.M)
-_FEATURES = re.compile(r"^Features: (?P<v>.+)$", re.M)
-_CRYSTAL = re.compile(r"^Crystal is (?P<v>\d+)\s*MHz", re.M)
-_MAC = re.compile(r"^MAC: (?P<v>[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})", re.M)
+_CHIP = re.compile(
+    r"^Chip (?:is|type:) *(?P<chip>.+?)(?: \(revision (?P<rev>v?[\d.]+)\))?$", re.M)
+_FEATURES = re.compile(r"^Features: *(?P<v>.+)$", re.M)
+_CRYSTAL = re.compile(r"^Crystal (?:is|frequency:) *(?P<v>\d+)\s*MHz", re.M)
+# 6 bytes, or 8 for EUI-64 chips (H2/C6/C5…).
+_MAC = re.compile(r"^MAC: *(?P<v>[0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5}(?:(?::[0-9a-fA-F]{2}){2})?)",
+                  re.M)
 _MFR = re.compile(r"^Manufacturer: (?P<v>[0-9a-fA-F]+)", re.M)
 _DEVICE = re.compile(r"^Device: (?P<v>[0-9a-fA-F]+)", re.M)
 _SIZE = re.compile(r"^Detected flash size: (?P<v>\S+)", re.M)

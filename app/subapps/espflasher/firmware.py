@@ -2,7 +2,7 @@
 
 ESP-IDF / Arduino / Zephyr builds produce either
   * a *merged* image (bootloader + partition table + app) flashed at 0x0, or
-  * separate images: bootloader (0x0 on S3/C3/C6/H2, 0x1000 on ESP32/S2),
+  * separate images: bootloader (chip-dependent, see `BOOTLOADER_OFFSETS`),
     partition table (0x8000) and the app (conventionally 0x10000).
 
 A merged image is recognisable by the partition-table magic (0xAA 0x50) at
@@ -18,12 +18,30 @@ PARTITION_MAGIC = b"\xaa\x50"
 PARTITION_TABLE_OFFSET = 0x8000
 APP_OFFSET = 0x10000
 
+# Where the 2nd-stage bootloader lives, per esptool `--chip` value (ESP-IDF's
+# CONFIG_BOOTLOADER_OFFSET_IN_FLASH). Chips not listed use 0x0.
+BOOTLOADER_OFFSETS: dict[str, int] = {
+    "esp32": 0x1000, "esp32s2": 0x1000,
+    "esp32p4": 0x2000, "esp32c5": 0x2000,
+}
+
 # Offsets offered in each image row's picker.
-OFFSET_PRESETS: list[int] = [0x0, 0x1000, 0x8000, APP_OFFSET]
+OFFSET_PRESETS: list[int] = [0x0, 0x1000, 0x2000, PARTITION_TABLE_OFFSET, APP_OFFSET]
 
 
-def guess_offset(path: str | Path) -> int | None:
-    """Best-effort flash offset for `path`, or None if it can't be told."""
+def bootloader_offset(chip: str) -> int | None:
+    """Bootloader flash address for an esptool `--chip` value (None for "auto")."""
+    if chip == "auto":
+        return None
+    return BOOTLOADER_OFFSETS.get(chip, 0x0)
+
+
+def guess_offset(path: str | Path, *, bootloader_at: int | None = None) -> int | None:
+    """Best-effort flash offset for `path`, or None if it can't be told.
+
+    A lone bootloader (an ESP image smaller than 32 KiB) goes to
+    `bootloader_at`, which depends on the chip; None leaves it to the user.
+    """
     try:
         with open(path, "rb") as f:
             data = f.read(PARTITION_TABLE_OFFSET + len(PARTITION_MAGIC))
@@ -35,11 +53,21 @@ def guess_offset(path: str | Path) -> int | None:
         return PARTITION_TABLE_OFFSET
     if data[PARTITION_TABLE_OFFSET:] == PARTITION_MAGIC:
         return 0x0
-    # A lone bootloader is also 0xE9 but always < 32 KiB; its offset is
-    # chip-dependent (0x0 vs 0x1000), so don't guess for small images.
-    if data[0] == ESP_IMAGE_MAGIC and len(data) > PARTITION_TABLE_OFFSET:
-        return APP_OFFSET
+    if data[0] == ESP_IMAGE_MAGIC:
+        if len(data) > PARTITION_TABLE_OFFSET:
+            return APP_OFFSET
+        return bootloader_at
     return None
+
+
+def is_bootloader_image(path: str | Path) -> bool:
+    """True for a lone bootloader (ESP image magic, under 32 KiB)."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(PARTITION_TABLE_OFFSET + 1)
+    except OSError:
+        return False
+    return bool(data) and data[0] == ESP_IMAGE_MAGIC and len(data) <= PARTITION_TABLE_OFFSET
 
 
 def parse_offset(text: str) -> int | None:

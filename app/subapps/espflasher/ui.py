@@ -43,7 +43,7 @@ from app.subapps.espflasher.esptool_runner import (
     find_espefuse,
     find_esptool,
 )
-from app.subapps.espflasher.firmware import parse_offset
+from app.subapps.espflasher.firmware import bootloader_offset, parse_offset
 from app.subapps.espflasher.progress import FlashEvent, Stage
 from app.subapps.espflasher.widgets import ImageRow
 from app.subapps.serial_terminal.demo_port import DEMO_PORT_NAME
@@ -87,7 +87,7 @@ class EspFlasherPanel(QWidget):
 
     Left: the serial ports (same names as the Serial Terminal). Right, as
     cards: the images to write (offset + file, several per session — e.g.
-    bootloader at 0x0 and the app at 0x10000), target/flash options, the
+    bootloader at 0x0 — 0x2000 on P4/C5 — and the app at 0x10000), target/flash options, the
     Start DFU action with an overall progress bar, and esptool's raw output.
     Optionally opens the port in the Serial Terminal once the device reboots.
     """
@@ -300,6 +300,7 @@ class EspFlasherPanel(QWidget):
         for value, label in CHIPS:
             self._chip_combo.addItem(label, value)
         self._select_data(self._chip_combo, settings_store.get("espflasher.chip", DEFAULT_CHIP))
+        self._chip_combo.currentIndexChanged.connect(self._on_chip_changed)
 
         self._baud_combo = QComboBox()
         for b in FLASH_BAUDS:
@@ -351,9 +352,19 @@ class EspFlasherPanel(QWidget):
     # ------------------------------------------------------------------
     # image rows
 
+    def _bootloader_at(self) -> int | None:
+        return bootloader_offset(str(self._chip_combo.currentData()))
+
+    def _on_chip_changed(self, *_args) -> None:
+        # P4/C5 keep the bootloader at 0x2000, ESP32/S2 at 0x1000, the rest at 0x0.
+        address = self._bootloader_at()
+        for row in self._rows:
+            row.set_bootloader_at(address)
+        self._save_images()
+
     def _add_row(self, offset: int = 0x10000, path: str = "", enabled: bool = True,
                  *, guess: bool = True) -> ImageRow:
-        row = ImageRow(offset, "", enabled)
+        row = ImageRow(offset, "", enabled, bootloader_at=self._bootloader_at())
         row.changed.connect(self._update_controls)
         row.remove_requested.connect(self._remove_row)
         self._rows.append(row)
@@ -380,7 +391,7 @@ class EspFlasherPanel(QWidget):
                           bool(entry.get("enabled", True)), guess=False)
         if not self._rows:
             # Start with the usual split layout: bootloader + application.
-            self._add_row(0x0)
+            self._add_row(self._bootloader_at() or 0x0)
             self._add_row(0x10000)
 
     def _save_images(self) -> None:
