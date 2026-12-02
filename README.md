@@ -137,3 +137,11 @@ pyinstaller main.py --name scaffold --windowed --onefile
 ## License
 
 [MIT](LICENSE) © 2026 Daniel Dyringer
+
+In human words: take it, fork it, ship it, flash it onto a toaster. Just keep
+the copyright notice in, and don't call me when the toaster becomes self-aware.
+
+- ✅ Use it commercially, privately, or at 3 a.m. while debugging a UART
+- ✅ Modify it, even the parts that are clearly perfect
+- ❌ No warranty. If the ESP Flasher bricks your board, the board had it coming
+- ❌ High scores are not legally binding
