@@ -31,9 +31,11 @@ toast notifications, system tray, in-app log panel, theme manager.
 All screenshots use the dark theme (toggle with the half-moon button in the title bar).
 
 ### Scratchpad
+Markdown notes stored as plain `.md` files. Tag notes with `#hashtags` and filter by tag chips, pin important notes, switch between Edit and live Preview (tables, checklists, code blocks). Lists auto-continue as you type and full-text search finds anything.
 ![Scratchpad: markdown notes with tags and live preview](media/scratchpad.png)
 
 ### Games Hub
+Ten arcade classics in one launcher, each with per-player high scores. Pick a game from the grid and play with the keyboard.
 ![Games Hub: games with per-player high scores](media/games-hub.png)
 
 ### Asteroids: Bot mode
@@ -41,21 +43,27 @@ A neural network learns to play Asteroids in the background while you watch.
 ![Asteroids running in Bot mode with a live-evolving neural network](media/asteroids.png)
 
 ### Programmer Calculator
+Calculator for embedded work: see a value in DEC, HEX and BIN at once, use bitwise operators (AND, OR, XOR, NOT, shifts) and type on the on-screen keypad or the keyboard.
 ![Programmer Calculator: DEC/HEX/BIN with bitwise ops](media/programmer-calculator.png)
 
 ### Serial Terminal
+UART console for development boards. Renders ANSI colours, switches to a hex view, plots numeric output live and captures a session to a file.
 ![Serial Terminal: UART console with hex view and plotting](media/serial-terminal.png)
 
 ### ESP Flasher
+Flashes ESP32 / ESP32-S3 / ESP32-P4 firmware via esptool. Add the bootloader, partition table and app images with their offsets, watch progress, and the serial console opens automatically when it's done.
 ![ESP Flasher: multi-image flashing via esptool](media/esp-flasher.png)
 
 ### ESP OTA
+Updates firmware on a running ESP over Wi-Fi. Keep a list of devices, check whether they're online, pick an app `.bin` (or drop it on the page), then upload; it can reboot the device and wait until it's back online.
 ![ESP OTA: firmware update over Wi-Fi](media/esp-ota.png)
 
 ### USB → WSL
+Shares USB devices with WSL 2 / Docker through usbipd-win. Attach with one click, re-attach automatically after a device reset, and fix WSL setup from a checklist. It can also add USB access to your project's compose/devcontainer files and set up JTAG/OpenOCD debugging with VS Code F5.
 ![USB to WSL: usbipd-win device sharing](media/usb-wsl.png)
 
 ### Settings
+Settings from every sub-app on one page, plus theme (light/dark) and tray behaviour.
 ![Settings: themes, tray and per-sub-app options](media/settings.png)
 
 ---
