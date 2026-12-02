@@ -131,3 +131,9 @@ python -m pytest
 # Standalone executable (output in dist/)
 pyinstaller main.py --name scaffold --windowed --onefile
 ```
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Daniel Dyringer
