@@ -14,9 +14,10 @@ shows up in the sidebar.
 |---|---|
 | **Scratchpad** | Markdown notepad with live preview, tag chips, auto-continuing lists, full-text search |
 | **Programmer Calculator** | DEC / HEX / BIN with bitwise ops and on-screen keypad |
-| **Games Hub** | Tetris, Snake, Breakout, Space Invaders, Pong, Bomberman, Icy Tower, Asteroids, Asteroid Bomber — with per-game high scores |
+| **Games Hub** | Tetris, Snake, Breakout, Space Invaders, Pong, Bomberman, Icy Tower, Asteroids, Asteroid Bomber, Stacker — with per-game high scores |
 | **Serial Terminal** | UART console with ANSI colour, hex view, live plotting and session capture |
-| **ESP Flasher** | Flash ESP32 / ESP32-S3 firmware via esptool, with progress and auto-open console |
+| **ESP Flasher** | Flash ESP32 / ESP32-S3 / ESP32-P4 firmware via esptool, with progress and auto-open console |
+| **ESP OTA** | Push firmware to a running ESP over Wi-Fi: saved device list, online check, reboot and wait-until-back-online (CLI: `python -m app.subapps.esp_ota.ota_push`) |
 | **USB → WSL** | Share USB devices with WSL 2 / Docker via usbipd-win: one-click attach, auto re-attach after resets, WSL setup checklist with one-click fix, reads your project's compose/devcontainer and adds USB access, JTAG/OpenOCD + VS Code F5 debugging |
 | **Settings** | Aggregated per-sub-app settings, themes, tray behaviour |
 
@@ -27,18 +28,35 @@ toast notifications, system tray, in-app log panel, theme manager.
 
 ## Screenshots
 
+All screenshots use the dark theme (toggle with the half-moon button in the title bar).
+
 ### Scratchpad
-![Scratchpad — markdown notes with tags and live preview](media/scratchpad.png)
+![Scratchpad: markdown notes with tags and live preview](media/scratchpad.png)
 
 ### Games Hub
-![Games Hub — nine games with per-player high scores](media/games-hub.png)
+![Games Hub: games with per-player high scores](media/games-hub.png)
 
-### Asteroids — Bot mode
+### Asteroids: Bot mode
 A neural network learns to play Asteroids in the background while you watch.
 ![Asteroids running in Bot mode with a live-evolving neural network](media/asteroids.png)
 
 ### Programmer Calculator
-![Programmer Calculator — DEC/HEX/BIN with bitwise ops](media/programmer-calculator.png)
+![Programmer Calculator: DEC/HEX/BIN with bitwise ops](media/programmer-calculator.png)
+
+### Serial Terminal
+![Serial Terminal: UART console with hex view and plotting](media/serial-terminal.png)
+
+### ESP Flasher
+![ESP Flasher: multi-image flashing via esptool](media/esp-flasher.png)
+
+### ESP OTA
+![ESP OTA: firmware update over Wi-Fi](media/esp-ota.png)
+
+### USB → WSL
+![USB to WSL: usbipd-win device sharing](media/usb-wsl.png)
+
+### Settings
+![Settings: themes, tray and per-sub-app options](media/settings.png)
 
 ---
 
